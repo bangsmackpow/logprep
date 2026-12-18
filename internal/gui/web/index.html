@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>logprep — Windows log collector for AI troubleshooting</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --ok: #059669;
+    --ok-soft: #ecfdf5;
+    --warn: #b45309;
+    --warn-soft: #fffbeb;
+    --warn-border: #fde68a;
+    --err: #b91c1c;
+    --err-soft: #fef2f2;
+    --pre-bg: #0f172a;
+    --pre-text: #e2e8f0;
+    --code-bg: #f1f5f9;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1220;
+      --card: #111a2e;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --border: #1e293b;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-soft: #172554;
+      --ok-soft: #052e2b;
+      --warn-soft: #2a1d05;
+      --warn-border: #78350f;
+      --err-soft: #2a0d0d;
+      --pre-bg: #060b16;
+      --pre-text: #e2e8f0;
+      --code-bg: #1e293b;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  code, pre, .mono { font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); font-weight: 400; }
+
+  header {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 28px 20px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    color: #fff; font-weight: 800; font-size: 17px;
+    display: grid; place-items: center; letter-spacing: .5px;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, .3);
+  }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+  .tagline { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+  .hostinfo { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 12.5px; font-weight: 600; color: var(--text);
+    box-shadow: var(--shadow);
+  }
+  .badge.ok { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  main { max-width: 1040px; margin: 0 auto; padding: 8px 20px 40px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 22px 24px; margin-top: 16px;
+  }
+  .notice {
+    margin-top: 16px; padding: 12px 16px; border-radius: 10px;
+    font-size: 13.5px; line-height: 1.5;
+    background: var(--warn-soft); border: 1px solid var(--warn-border); color: var(--warn);
+  }
+  .notice strong { font-weight: 700; }
+  .notice code { background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+
+  .grid.two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+  @media (max-width: 760px) { .grid.two { grid-template-columns: 1fr; } }
+  .issueBox {
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+    border-radius: 11px;
+    padding: 16px 18px 8px;
+    margin-bottom: 20px;
+  }
+  .issueBox .field { margin-bottom: 12px; }
+  .issueBox textarea { background: var(--card); }
+  .issueBox .hint { margin: -2px 0 12px; }
+  .field { margin-bottom: 16px; min-width: 0; }
+  .field > label:first-child, .field > .label {
+    display: block; font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 7px;
+  }
+  .field > label:first-child .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .hint { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+  input[type=text], input[type=number], textarea {
+    width: 100%; padding: 9px 11px; font: inherit; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  input[type=text]:focus, input[type=number]:focus, textarea:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--card);
+  }
+  textarea { resize: vertical; min-height: 60px; line-height: 1.45; }
+  #days { width: 82px; }
+  .daysrow { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); transition: all .12s;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .checks { gap: 8px; }
+  label.check {
+    display: flex; align-items: center; gap: 8px; cursor: pointer;
+    font-size: 14px; padding: 5px 0; user-select: none;
+  }
+  label.check.pill {
+    padding: 5px 12px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--bg); font-weight: 600; font-size: 13px;
+  }
+  label.check.pill:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  label.check.sub { margin-left: 24px; font-size: 13px; color: var(--muted); }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+  label.inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  label.inline input[type=number] { width: 82px; padding: 6px 8px; }
+  .row { display: flex; gap: 10px; }
+  .row.wrap { flex-wrap: wrap; gap: 10px 16px; }
+  details.advanced {
+    margin: 4px 0 18px; border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 16px; background: var(--bg);
+  }
+  details.advanced summary {
+    cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--muted);
+    user-select: none; padding: 2px 0;
+  }
+  details.advanced[open] summary { margin-bottom: 14px; color: var(--text); }
+  .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  button, .button {
+    font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
+    padding: 10px 18px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); transition: all .12s;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  button:hover:not(:disabled), .button:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .6; cursor: default; }
+  button.primary, .button.primary {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+    padding: 11px 26px; font-size: 15px;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, .28);
+  }
+  button.primary:hover:not(:disabled), .button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+  .error { color: var(--err); font-size: 13.5px; font-weight: 600; }
+
+  /* progress */
+  .progressHead { display: flex; align-items: center; gap: 12px; font-weight: 600; margin-bottom: 12px; }
+  .spinner {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2.5px solid var(--border); border-top-color: var(--accent);
+    animation: spin .8s linear infinite; flex: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  pre.log {
+    margin: 0; padding: 14px 16px; border-radius: 9px; background: var(--pre-bg); color: var(--pre-text);
+    font-size: 12.5px; line-height: 1.55; max-height: 230px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+
+  /* result */
+  .resultHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .resultHead h2 { margin: 0 0 2px; font-size: 20px; letter-spacing: -.01em; }
+  .resultHead p { margin: 0; font-size: 13px; }
+  .resultActions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+  .stat .num { font-size: 21px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+  .stat .lbl { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .pathbox {
+    display: flex; align-items: center; gap: 8px; background: var(--code-bg);
+    border-radius: 8px; padding: 9px 12px; font-size: 12.5px; overflow-x: auto; white-space: nowrap;
+  }
+  .notes { margin-top: 12px; padding: 10px 14px; border-radius: 9px; background: var(--warn-soft); border: 1px solid var(--warn-border); color: var(--warn); font-size: 13px; }
+  .notes ul { margin: 4px 0 0; padding-left: 18px; }
+  .tabs { display: flex; gap: 4px; margin-top: 18px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+  .tab {
+    border: none; background: transparent; border-radius: 8px 8px 0 0; padding: 8px 14px;
+    font-size: 13px; color: var(--muted); font-family: "Cascadia Mono", Consolas, monospace;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--text); border-color: transparent; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--accent-soft); }
+  pre.preview {
+    margin: 0; padding: 18px 20px; border-radius: 0 0 10px 10px; background: var(--pre-bg); color: var(--pre-text);
+    font-size: 12.5px; line-height: 1.6; max-height: 560px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  .previewWrap { border: 1px solid var(--border); border-top: none; border-radius: 0 0 10px 10px; }
+
+  footer { max-width: 1040px; margin: 0 auto; padding: 0 20px 30px; color: var(--muted); font-size: 12.5px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">LP</div>
+    <div>
+      <h1>logprep</h1>
+      <p class="tagline">Windows Event Log + log files → one AI-ready troubleshooting bundle</p>
+    </div>
+  </div>
+  <div class="hostinfo">
+    <span class="badge" id="hostBadge">…</span>
+    <span class="badge" id="elevBadge">…</span>
+  </div>
+</header>
+
+<main>
+  <div id="elevNotice" class="notice hidden">
+    <strong>Running as a standard user.</strong> The Security event log and some protected files/folders will be skipped.
+    For full coverage, close this, right-click <code>logprep.exe</code> → <strong>Run as administrator</strong> (double-clicking with no arguments opens this GUI; or run <code>logprep.exe gui</code> from an elevated terminal), collect again, and the skipped channels will be included automatically.
+  </div>
+
+  <section class="card">
+    <form id="form" autocomplete="off">
+      <div class="issueBox">
+        <div class="field">
+          <label for="problem">Problem / symptom <span class="muted">— written into prompt.md so the AI gets your description right away</span></label>
+          <textarea id="problem" rows="3" placeholder="What is going wrong? For example: Outlook closes when opening PDF attachments since Tuesday; Event Viewer shows Application Error 1000 for OUTLOOK.EXE."></textarea>
+        </div>
+        <div class="grid two">
+          <div class="field">
+            <label for="context">When it started / recent changes <span class="muted">(optional)</span></label>
+            <textarea id="context" rows="2" placeholder="e.g. Started after the Dec 16 update; new printer driver installed; only happens on Wi-Fi"></textarea>
+          </div>
+          <div class="field">
+            <label for="instructions">Extra instructions for the AI <span class="muted">(optional)</span></label>
+            <textarea id="instructions" rows="2" placeholder="e.g. Focus on Windows Update failures; I can run PowerShell as administrator; keep changes reversible"></textarea>
+          </div>
+        </div>
+        <p class="hint">These are injected into <code>prompt.md</code> (and the paste packs) in the bundle. Secrets are scrubbed like everything else. Leave them blank to fill in <code>prompt.md</code> after collecting — you can always edit it later.</p>
+      </div>
+
+      <div class="grid two">
+        <div class="field">
+          <label for="days">Look back</label>
+          <div class="daysrow">
+            <input id="days" type="number" min="1" max="3650" value="3">
+            <span class="muted">days</span>
+            <div class="chips" id="dayChips">
+              <button type="button" class="chip" data-days="1">1d</button>
+              <button type="button" class="chip active" data-days="3">3d</button>
+              <button type="button" class="chip" data-days="7">7d</button>
+              <button type="button" class="chip" data-days="14">14d</button>
+              <button type="button" class="chip" data-days="30">30d</button>
+            </div>
+          </div>
+          <p class="hint">Events inside the window and log files modified inside it are collected.</p>
+        </div>
+
+        <div class="field">
+          <span class="label">Sources</span>
+          <label class="check"><input id="includeEvents" type="checkbox" checked> Windows Event Log <span class="muted">— classic + enabled operational channels</span></label>
+          <label class="check"><input id="includeFiles" type="checkbox" checked> Log files <span class="muted">— known locations + auto-discovery</span></label>
+          <label class="check sub"><input id="discover" type="checkbox" checked> Auto-discover <code>*.log</code> under AppData / ProgramData</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Event levels</span>
+        <div class="chips checks">
+          <label class="check pill"><input id="lvlCritical" type="checkbox" checked> Critical</label>
+          <label class="check pill"><input id="lvlError" type="checkbox" checked> Error</label>
+          <label class="check pill"><input id="lvlWarning" type="checkbox" checked> Warning</label>
+          <label class="check pill"><input id="lvlInfo" type="checkbox"> Information <span class="muted">(can be large)</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="scanRoots">Scan extra folders <span class="muted">(optional — for apps logprep doesn't know about)</span></label>
+        <textarea id="scanRoots" rows="2" spellcheck="false" placeholder="D:\Apps\MyService\logs&#10;C:\ProgramData\VendorX\logs"></textarea>
+        <p class="hint">One folder per line. Each is scanned recursively for log files modified in the window (log, txt, out, wer, jsonl, gz, zip, …).</p>
+      </div>
+
+      <details class="advanced">
+        <summary>Advanced options</summary>
+        <div class="grid two">
+          <div class="field">
+            <label for="outParent">Save bundles under</label>
+            <input id="outParent" type="text" spellcheck="false">
+            <label class="check" style="margin-top:8px"><input id="zip" type="checkbox" checked> Also create a ZIP archive <span class="muted">— easiest to upload to an AI chat</span></label>
+          </div>
+          <div class="field">
+            <label>Custom time window override <span class="muted">(local time — replaces "Look back")</span></label>
+            <div class="row">
+              <input id="since" type="text" spellcheck="false" placeholder="since: 2026-12-18 08:00">
+              <input id="until" type="text" spellcheck="false" placeholder="until: now">
+            </div>
+            <p class="hint">Accepts <code>YYYY-MM-DD HH:MM</code>, <code>YYYY-MM-DD</code>, or RFC3339.</p>
+          </div>
+          <div class="field">
+            <label>Size limits</label>
+            <div class="row wrap">
+              <label class="inline">Per log file <input id="maxFileMB" type="number" min="1" max="1024" value="4"> MiB</label>
+              <label class="inline">Total log text <input id="maxTotalMB" type="number" min="1" max="10240" value="200"> MiB</label>
+              <label class="inline">Events per channel <input id="maxEventsPerChannel" type="number" min="1" max="1000000" value="5000"></label>
+            </div>
+            <p class="hint">Large log files are represented by their last N MiB. Events keep the most recent matches per channel.</p>
+          </div>
+          <div class="field">
+            <label>Privacy</label>
+            <label class="check"><input id="redactSecrets" type="checkbox" checked> Scrub secrets <span class="muted">— passwords, tokens, API keys, private keys</span></label>
+            <label class="check"><input id="redactPII" type="checkbox"> Also mask emails, MAC and IPv4 addresses</label>
+          </div>
+          <div class="field">
+            <label for="excludeChannels">Exclude channels <span class="muted">(optional, comma-separated substrings)</span></label>
+            <input id="excludeChannels" type="text" spellcheck="false" placeholder="e.g. Kernel-Processor-Power, AppLocker">
+          </div>
+        </div>
+      </details>
+
+      <div class="actions">
+        <button id="collectBtn" type="submit" class="primary">Collect logs</button>
+        <span id="formError" class="error hidden" role="alert"></span>
+      </div>
+    </form>
+  </section>
+
+  <section id="progressCard" class="card hidden" aria-live="polite">
+    <div class="progressHead"><span class="spinner"></span><span id="stageText">Starting…</span></div>
+    <pre id="logView" class="log"></pre>
+  </section>
+
+  <section id="resultCard" class="card hidden" aria-live="polite">
+    <div class="resultHead">
+      <div>
+        <h2>Bundle ready</h2>
+        <p id="resultSub" class="muted"></p>
+      </div>
+      <div class="resultActions">
+        <button id="openBtn" type="button">Open folder</button>
+        <a id="zipBtn" class="button primary" href="/api/download">Download ZIP</a>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="num" id="statEvents">0</div><div class="lbl">Events collected</div></div>
+      <div class="stat"><div class="num" id="statBreak">0 / 0 / 0</div><div class="lbl">Critical / Error / Warning</div></div>
+      <div class="stat"><div class="num" id="statFiles">0</div><div class="lbl">Log files included</div></div>
+      <div class="stat"><div class="num" id="statPresence">0</div><div class="lbl">Presence-only (dumps / ETL)</div></div>
+      <div class="stat"><div class="num" id="statPacks">0</div><div class="lbl">Paste packs</div></div>
+    </div>
+    <div class="pathbox"><span class="muted">Bundle:</span><code id="resultDir"></code></div>
+    <div id="resultNotes" class="notes hidden"></div>
+    <div class="tabs" id="tabs">
+      <button type="button" class="tab active" data-file="START_HERE.md">START_HERE.md</button>
+      <button type="button" class="tab" data-file="digest.md">digest.md</button>
+      <button type="button" class="tab" data-file="prompt.md">prompt.md</button>
+      <button type="button" class="tab" data-file="timeline.md">timeline.md</button>
+      <button type="button" class="tab" data-file="manifest.json">manifest.json</button>
+    </div>
+    <div class="previewWrap"><pre id="preview" class="preview">Loading…</pre></div>
+  </section>
+</main>
+
+<footer>
+  logprep <span id="ver"></span> · local-only UI on 127.0.0.1 · nothing leaves this machine unless you share the bundle
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => $(id).classList.remove("hidden");
+  const hide = (id) => $(id).classList.add("hidden");
+
+  let jobRunning = false;
+  let pollTimer = null;
+  let currentFile = "START_HERE.md";
+  let previewDir = "";
+  let currentDir = "";
+
+  function showError(msg) {
+    const el = $("formError");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+  function clearError() {
+    const el = $("formError");
+    el.textContent = "";
+    el.classList.add("hidden");
+  }
+
+  function stageLabel(stage) {
+    switch (stage) {
+      case "starting": return "Starting collection…";
+      case "events": return "Collecting Windows Event Log events…";
+      case "files": return "Discovering and reading log files…";
+      case "digest": return "Building digest…";
+      case "bundle": return "Writing bundle files and ZIP…";
+      case "done": return "Finished";
+      default: return stage ? ("Working: " + stage) : "Working…";
+    }
+  }
+
+  // ---------- defaults ----------
+  fetch("/api/defaults").then((r) => r.json()).then((d) => {
+    $("hostBadge").textContent = d.host + " · " + d.os;
+    $("hostBadge").title = d.user + " · " + d.timezone;
+    const eb = $("elevBadge");
+    if (d.elevated) {
+      eb.textContent = "Administrator (elevated)";
+      eb.classList.add("ok");
+    } else {
+      eb.textContent = "Standard user";
+      eb.classList.add("warn");
+      show("elevNotice");
+    }
+    $("outParent").value = d.outParent;
+    $("days").value = d.defaultDays || 3;
+    $("ver").textContent = "v" + d.version;
+    syncDayChips();
+  }).catch(() => {
+    $("hostBadge").textContent = "host info unavailable";
+  });
+
+  // ---------- day chips ----------
+  function syncDayChips() {
+    const v = String(parseInt($("days").value, 10));
+    document.querySelectorAll("#dayChips .chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.days === v);
+    });
+  }
+  $("days").addEventListener("input", syncDayChips);
+  document.querySelectorAll("#dayChips .chip").forEach((c) => {
+    c.addEventListener("click", () => {
+      $("days").value = c.dataset.days;
+      syncDayChips();
+    });
+  });
+
+  // ---------- collect ----------
+  function collectBody() {
+    const levels = [];
+    if ($("lvlCritical").checked) levels.push("critical");
+    if ($("lvlError").checked) levels.push("error");
+    if ($("lvlWarning").checked) levels.push("warning");
+    if ($("lvlInfo").checked) levels.push("info");
+    return {
+      days: parseInt($("days").value, 10) || 0,
+      since: $("since").value.trim(),
+      until: $("until").value.trim(),
+      outParent: $("outParent").value.trim(),
+      zip: $("zip").checked,
+      includeEvents: $("includeEvents").checked,
+      includeFiles: $("includeFiles").checked,
+      discover: $("discover").checked,
+      levels: levels,
+      scanRoots: $("scanRoots").value,
+      excludeChannels: $("excludeChannels").value.trim(),
+      redactSecrets: $("redactSecrets").checked,
+      redactPII: $("redactPII").checked,
+      maxFileMB: parseFloat($("maxFileMB").value) || 4,
+      maxTotalMB: parseFloat($("maxTotalMB").value) || 200,
+      maxEventsPerChannel: parseInt($("maxEventsPerChannel").value, 10) || 5000,
+      problem: $("problem").value,
+      context: $("context").value,
+      instructions: $("instructions").value
+    };
+  }
+
+  $("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    clearError();
+    const body = collectBody();
+    if (!body.includeEvents && !body.includeFiles) {
+      showError("Choose at least one source: Windows Event Log or log files.");
+      return;
+    }
+    if (body.includeEvents && body.levels.length === 0) {
+      showError("Select at least one event level (Critical, Error, Warning or Information).");
+      return;
+    }
+    if (!body.since && !body.until && body.days < 1) {
+      showError("Look-back days must be at least 1.");
+      return;
+    }
+    $("collectBtn").disabled = true;
+    $("collectBtn").textContent = "Collecting…";
+    jobRunning = true;
+    hide("resultCard");
+    show("progressCard");
+    $("stageText").textContent = "Starting collection…";
+    $("logView").textContent = "";
+    try {
+      const r = await fetch("/api/collect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const j = await r.json();
+      if (!r.ok) {
+        jobRunning = false;
+        $("collectBtn").disabled = false;
+        $("collectBtn").textContent = "Collect logs";
+        hide("progressCard");
+        showError(j.error || ("Request failed (" + r.status + ")"));
+        return;
+      }
+      applyJob(j);
+      startPolling();
+    } catch (e) {
+      jobRunning = false;
+      $("collectBtn").disabled = false;
+      $("collectBtn").textContent = "Collect logs";
+      hide("progressCard");
+      showError("Could not reach the local logprep server. Is the console window still open?");
+    }
+  });
+
+  // ---------- polling ----------
+  function startPolling() {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = null;
+    refreshStatus();
+  }
+  async function refreshStatus() {
+    pollTimer = null;
+    try {
+      const r = await fetch("/api/status");
+      const j = await r.json();
+      applyJob(j);
+    } catch (e) {
+      // transient; keep polling while a job is running
+    }
+    if (jobRunning) pollTimer = setTimeout(refreshStatus, 600);
+  }
+
+  function applyJob(j) {
+    if (j.state === "running") {
+      jobRunning = true;
+      $("collectBtn").disabled = true;
+      $("collectBtn").textContent = "Collecting…";
+      hide("resultCard");
+      show("progressCard");
+      $("stageText").textContent = stageLabel(j.stage);
+      const lv = $("logView");
+      const atBottom = lv.scrollHeight - lv.scrollTop - lv.clientHeight < 30;
+      lv.textContent = (j.log || []).join("\n");
+      if (atBottom) lv.scrollTop = lv.scrollHeight;
+      return;
+    }
+    jobRunning = false;
+    $("collectBtn").disabled = false;
+    $("collectBtn").textContent = "Collect logs";
+    if (j.state === "error") {
+      hide("progressCard");
+      showError("Collection failed: " + (j.error || "unknown error"));
+      return;
+    }
+    if (j.state === "done" && j.result) {
+      hide("progressCard");
+      show("resultCard");
+      renderResult(j.result);
+      return;
+    }
+  }
+
+  function renderResult(rv) {
+    const lv = rv.levels || {};
+    $("statEvents").textContent = rv.events;
+    $("statBreak").textContent = (lv.critical || 0) + " / " + (lv.error || 0) + " / " + (lv.warning || 0);
+    $("statFiles").textContent = rv.text_artifacts;
+    $("statPresence").textContent = rv.presence_artifacts;
+    $("statPacks").textContent = rv.paste_packs;
+    $("resultDir").textContent = rv.dir;
+    $("resultSub").textContent = "Collected in " + rv.duration_seconds.toFixed(1) + "s from " + rv.channels_with_events +
+      " channel(s) with matches (" + rv.channels_queried + " queried). " + (rv.prompt_included
+        ? "Your issue details are already in prompt.md — review it, then share the bundle with your AI."
+        : "Add your issue to the Problem field (or prompt.md) before sharing the bundle with your AI.");
+    if (rv.zip) {
+      show("zipBtn");
+      $("zipBtn").setAttribute("href", "/api/download");
+      $("zipBtn").textContent = "Download ZIP";
+    } else {
+      hide("zipBtn");
+    }
+    const notes = $("resultNotes");
+    if (rv.notes && rv.notes.length) {
+      notes.textContent = "";
+      const strong = document.createElement("strong");
+      strong.textContent = "Notes";
+      notes.appendChild(strong);
+      const ul = document.createElement("ul");
+      rv.notes.forEach((n) => {
+        const li = document.createElement("li");
+        li.textContent = n;
+        ul.appendChild(li);
+      });
+      notes.appendChild(ul);
+      notes.classList.remove("hidden");
+    } else {
+      notes.classList.add("hidden");
+    }
+    if (rv.dir !== previewDir) {
+      previewDir = rv.dir;
+      currentFile = "START_HERE.md";
+      markActiveTab();
+      loadPreview(currentFile);
+    } else {
+      loadPreview(currentFile);
+    }
+    currentDir = rv.dir;
+  }
+
+  // ---------- preview tabs ----------
+  function markActiveTab() {
+    document.querySelectorAll("#tabs .tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.file === currentFile);
+    });
+  }
+  async function loadPreview(name) {
+    const pre = $("preview");
+    pre.textContent = "Loading " + name + "…";
+    try {
+      const r = await fetch("/api/preview?name=" + encodeURIComponent(name));
+      const j = await r.json();
+      if (!r.ok) {
+        pre.textContent = j.error || "Could not load preview.";
+        return;
+      }
+      pre.textContent = j.text + (j.truncated ? "\n\n[Preview truncated — open the file in the bundle folder to see the rest.]" : "");
+      pre.scrollTop = 0;
+    } catch (e) {
+      pre.textContent = "Could not load preview.";
+    }
+  }
+  document.querySelectorAll("#tabs .tab").forEach((t) => {
+    t.addEventListener("click", () => {
+      currentFile = t.dataset.file;
+      markActiveTab();
+      loadPreview(currentFile);
+    });
+  });
+
+  $("openBtn").addEventListener("click", async () => {
+    try {
+      const r = await fetch("/api/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      if (!r.ok) {
+        const j = await r.json();
+        showError(j.error || "Could not open the folder.");
+      }
+    } catch (e) {
+      showError("Could not open the folder.");
+    }
+  });
+
+  // On load: pick up a job that is running or already finished (e.g. page refresh).
+  fetch("/api/status").then((r) => r.json()).then((j) => {
+    if (j.state && j.state !== "idle") {
+      applyJob(j);
+      if (j.state === "running") startPolling();
+    }
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

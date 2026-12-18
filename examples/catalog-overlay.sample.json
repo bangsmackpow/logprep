@@ -1,0 +1,21 @@
+[
+  {
+    "name": "my-service",
+    "code": "mysvc",
+    "title": "My Service logs",
+    "category": "app",
+    "pattern": "%ProgramData%\\MyService\\logs\\**\\*.log",
+    "kind": "text",
+    "note": "Main service log; rotated daily",
+    "priority": 30
+  },
+  {
+    "name": "my-service-dumps",
+    "code": "mysvcd",
+    "title": "My Service crash dumps",
+    "category": "crash",
+    "pattern": "D:\\Apps\\MyService\\dumps\\*.dmp",
+    "kind": "presence",
+    "priority": 5
+  }
+]

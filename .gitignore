@@ -1,0 +1,7 @@
+# Build output
+/logprep.exe
+*.exe
+
+# Default bundle outputs
+/logprep-*/
+/logprep-*.zip
